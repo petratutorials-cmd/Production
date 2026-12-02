@@ -96,13 +96,7 @@ jobs:
           persist-credentials: false
       - run: docker build -t chatterbox-api:ci .
       - name: Check API health over HTTP
-        run: |
-          docker run -d --name chatterbox-api -p 127.0.0.1:8080:8080 chatterbox-api:ci
-          curl --retry 20 --retry-connrefused --retry-delay 2 --max-time 5 -fsS \
-            http://127.0.0.1:8080/api/v1/health | jq -e '.status == "ok"'
-      - name: Show API logs on failure
-        if: failure()
-        run: docker logs chatterbox-api || true
+        run: bash scripts/smoke_api_container.sh chatterbox-api:ci
       - run: docker build -f Dockerfile.worker -t chatterbox-worker:ci .
       - run: docker build -f Dockerfile.frontend -t chatterbox-frontend:ci .
 
@@ -149,9 +143,7 @@ jobs:
         if: inputs.operation == 'deploy-api'
         run: |
           docker build -t chatterbox-api:release .
-          docker run -d --name chatterbox-release -p 127.0.0.1:8080:8080 chatterbox-api:release
-          curl --retry 20 --retry-connrefused --retry-delay 2 --max-time 5 -fsS \
-            http://127.0.0.1:8080/api/v1/health | jq -e '.status == "ok"'
+          bash scripts/smoke_api_container.sh chatterbox-api:release
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
