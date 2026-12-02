@@ -1,0 +1,11 @@
+.PHONY: install test lint fmt run worker frontend eval migrate up
+install:   ; pip install -r requirements-dev.txt && pip install -e .
+test:      ; pytest -m "not live and not pg and not integration"
+lint:      ; ruff check app workers frontend
+fmt:       ; ruff format app workers frontend
+run:       ; uvicorn app.main:app --reload --port 8080
+worker:    ; python -m workers.ingestion_worker --corpus ./corpus
+frontend:  ; streamlit run frontend/streamlit_app.py
+eval:      ; python scripts/run_eval.py --corpus ./corpus
+migrate:   ; psql "$$CHATTERBOX_DATABASE_URL" -f app/database/migrations/001_init.sql
+up:        ; docker compose up --build

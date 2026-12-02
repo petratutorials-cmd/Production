@@ -1,0 +1,157 @@
+# ==================================================
+# Python
+# ==================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+*.egg
+pip-wheel-metadata/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# ==================================================
+# Environment variables and secrets
+# ==================================================
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+secrets/
+credentials/
+credentials.json
+service-account*.json
+service_account*.json
+gcp-key*.json
+application_default_credentials.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ==================================================
+# Terraform
+# ==================================================
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+tfplan.*
+plan.out
+
+crash.log
+crash.*.log
+
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+.terraformrc
+terraform.rc
+
+# Keep Terraform dependency lock files
+!**/.terraform.lock.hcl
+
+# ==================================================
+# Testing and code quality
+# ==================================================
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.hypothesis/
+
+# ==================================================
+# Jupyter notebooks
+# ==================================================
+.ipynb_checkpoints/
+
+# ==================================================
+# Frontend
+# ==================================================
+node_modules/
+.next/
+.nuxt/
+.vite/
+out/
+.npm/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ==================================================
+# Local databases and backups
+# ==================================================
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.sql.gz
+pgdata/
+postgres_data/
+backups/
+
+# ==================================================
+# Generated RAG artifacts
+# Enable these if the directories contain only
+# generated runtime data
+# ==================================================
+# /_pipeline_files/
+# /uploads/
+# /processed/
+# /extracted_images/
+# /embeddings_cache/
+# /vector_store/
+# /artifacts/
+
+*.faiss
+*.pkl
+*.pickle
+
+# ==================================================
+# Logs and temporary files
+# ==================================================
+*.log
+logs/
+tmp/
+temp/
+.cache/
+
+# ==================================================
+# Google Cloud local configuration
+# ==================================================
+.config/gcloud/
+.gcloud/
+.gsutil/
+.boto
+
+# ==================================================
+# IDE and operating system
+# ==================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

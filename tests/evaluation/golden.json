@@ -1,0 +1,7 @@
+[
+  {"query": "how do children make the soft sound of falling rain?", "expect": {"bundle": "rainstorm"}},
+  {"query": "what are the parts of the rumble shaker instrument?", "expect": {"bundle": "rumbleshaker", "stage": "explore"}},
+  {"query": "reflection questions after the lesson", "expect": {"stage": "reflect"}},
+  {"query": "which letter and rhyming words for rain", "expect": {"bundle": "rainstorm", "stage": "listen"}},
+  {"query": "standards alignment for the music lesson", "expect": {"stage": "standards"}}
+]

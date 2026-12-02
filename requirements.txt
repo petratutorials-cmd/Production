@@ -1,0 +1,31 @@
+# --- core ---
+pydantic>=2.5
+pydantic-settings>=2.1
+python-dotenv>=1.0
+numpy>=1.26
+# --- parsing / chunking ---
+pymupdf>=1.24
+tiktoken>=0.7
+docling>=2.0            # primary parser (optional at runtime; dispatcher falls back)
+# --- embeddings / llm ---
+openai>=1.40
+# --- retrieval ---
+scikit-learn>=1.4       # TF-IDF fallback lane + utilities
+cohere>=5.5             # optional reranker
+# sentence-transformers>=3.0  # optional local cross-encoder / CLIP pixel lane
+# --- generation / media ---
+matplotlib>=3.8
+# --- database ---
+sqlalchemy>=2.0
+psycopg[binary]>=3.1
+pgvector>=0.3
+alembic>=1.13
+# --- api / frontend ---
+fastapi>=0.111
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+streamlit>=1.37
+httpx>=0.27
+# --- gcp ---
+google-cloud-storage>=2.17
+google-cloud-secret-manager>=2.20

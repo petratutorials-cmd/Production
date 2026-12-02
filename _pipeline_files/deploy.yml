@@ -1,0 +1,43 @@
+name: Deploy
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "Dockerfile", "requirements.txt"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # Workload Identity Federation (no long-lived keys)
+
+env:
+  REGION: us-central1
+  SERVICE: chatterbox-api
+  REPO: chatterbox
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production   # require a reviewer before deploy
+    steps:
+      - uses: actions/checkout@v4
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build & push (SHA-tagged)
+        run: |
+          IMAGE="$REGION-docker.pkg.dev/${{ secrets.GCP_PROJECT }}/$REPO/$SERVICE:${GITHUB_SHA::12}"
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" -q
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" \
+            --service-account "${{ secrets.RUNTIME_SA }}" --quiet
+      - name: Smoke-check /health
+        run: |
+          URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
+          curl -fsS "$URL/api/v1/health"
