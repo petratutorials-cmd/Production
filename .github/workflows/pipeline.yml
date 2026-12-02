@@ -1,0 +1,210 @@
+name: Build, test and deploy
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Terraform operation for GCP dev
+        type: choice
+        required: true
+        default: plan
+        options: [plan, apply-foundation, deploy-api]
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install offline test dependencies
+        run: |
+          sed '/^docling[<=>~!]/d' requirements.txt > "$RUNNER_TEMP/requirements-ci.txt"
+          python -m pip install -r "$RUNNER_TEMP/requirements-ci.txt" pytest
+      - name: Run unit and API tests
+        run: python -m pytest -m 'not live and not pg and not integration'
+      - name: Run ingestion, retrieval and generation end to end
+        env:
+          CHATTERBOX_CORPUS_ROOT: ${{ runner.temp }}/corpus
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          import pymupdf
+
+          lesson = Path(os.environ["CHATTERBOX_CORPUS_ROOT"]) / "Lessons" / "rain"
+          lesson.mkdir(parents=True)
+          with pymupdf.open() as pdf:
+              sections = {
+                  "Vocabulary": "A drizzle is a light shower. Thunder is a deep rumbling sound.",
+                  "Preparation": "Gather paper, crayons and a tray for the classroom activity.",
+                  "Overview": "Students work together to create a classroom weather performance.",
+                  "Listen": "Read the story aloud and pause to discuss the cloud's feelings.",
+                  "Explore": "Compare the different noises produced by the classroom objects.",
+                  "Make": "Children make the sound of rain by tapping their fingers on the table.",
+                  "Reflect": "Discuss how the group worked together and what each person learned.",
+                  "Standards": "Students describe changes in volume and participate in group music.",
+              }
+              for heading, body in sections.items():
+                  page = pdf.new_page()
+                  page.insert_text((72, 72), heading, fontsize=28)
+                  page.insert_text((72, 110), body, fontsize=11)
+              pdf.save(lesson / "rain.pdf")
+          PY
+          python -m pytest tests/integration -m 'integration and not live and not pg'
+
+  terraform:
+    name: Terraform checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform/environments/dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive ../..
+      - run: terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform validate -no-color
+
+  images:
+    name: Build container images and smoke-test API
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t chatterbox-api:ci .
+      - name: Check API health over HTTP
+        run: bash scripts/smoke_api_container.sh chatterbox-api:ci
+      - run: docker build -f Dockerfile.worker -t chatterbox-worker:ci .
+      - run: docker build -f Dockerfile.frontend -t chatterbox-frontend:ci .
+
+  gcp-dev:
+    name: GCP dev
+    needs: [test, terraform]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'workflow_dispatch'
+      && github.ref == 'refs/heads/master' && needs.test.result == 'success'
+      && needs.terraform.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: gcp-dev
+    concurrency:
+      group: terraform-gcp-dev
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      OPERATION: ${{ inputs.operation }}
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_region: ${{ vars.GCP_REGION || 'us-central1' }}
+      TF_VAR_name_prefix: ${{ vars.GCP_NAME_PREFIX || 'chatterbox-dev' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check required settings
+        env:
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          DEPLOY_SA: ${{ vars.DEPLOY_SA }}
+        run: |
+          for setting in TF_VAR_project_id WIF_PROVIDER DEPLOY_SA; do
+            if [[ -z "${!setting}" ]]; then
+              echo "::error::Missing gcp-dev setting: $setting (use GCP_PROJECT_ID for TF_VAR_project_id)"
+              exit 1
+            fi
+          done
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+      - name: Build release image before authenticating
+        if: inputs.operation == 'deploy-api'
+        run: |
+          docker build -t chatterbox-api:release .
+          bash scripts/smoke_api_container.sh chatterbox-api:release
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+      - uses: google-github-actions/setup-gcloud@v3
+        if: inputs.operation == 'deploy-api'
+      - name: Publish image and select its digest
+        if: inputs.operation == 'deploy-api'
+        run: |
+          host="$TF_VAR_region-docker.pkg.dev"
+          repository="$host/$TF_VAR_project_id/chatterbox/chatterbox-api"
+          image="$repository:$GITHUB_SHA"
+          gcloud auth configure-docker "$host" --quiet
+          docker tag chatterbox-api:release "$image"
+          docker push "$image"
+          digest=$(gcloud artifacts docker images describe "$image" --format='value(image_summary.digest)')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "TF_VAR_api_image=$repository@$digest" >> "$GITHUB_ENV"
+          echo "TF_VAR_deploy_api=true" >> "$GITHUB_ENV"
+      - name: Initialize remote state
+        working-directory: terraform/environments/dev
+        run: terraform init -input=false -lockfile=readonly -backend-config="bucket=$TF_VAR_project_id-tfstate"
+      - name: Keep the current API image for infrastructure runs
+        if: inputs.operation != 'deploy-api'
+        working-directory: terraform/environments/dev
+        run: |
+          state_resources=$(terraform state list 2>"$RUNNER_TEMP/terraform-state-error") || {
+            if ! grep -q '^No state file was found!' "$RUNNER_TEMP/terraform-state-error"; then
+              echo "::error::Unable to read Terraform state"
+              exit 1
+            fi
+          }
+          if grep -Fxq 'module.api[0].google_cloud_run_v2_service.api' <<< "$state_resources"; then
+            image=$(terraform output -raw deployed_api_image)
+            [[ -n "$image" ]]
+            echo "TF_VAR_api_image=$image" >> "$GITHUB_ENV"
+            echo "TF_VAR_deploy_api=true" >> "$GITHUB_ENV"
+          fi
+      - name: Create Terraform plan and summarize changes
+        working-directory: terraform/environments/dev
+        run: |
+          plan="$RUNNER_TEMP/dev.tfplan"
+          if ! terraform plan -no-color -input=false -lock-timeout=5m -out="$plan" > "$RUNNER_TEMP/terraform-plan.log" 2>&1; then
+            echo "::error::Terraform plan failed. Reproduce from an authenticated terminal for full diagnostics."
+            exit 1
+          fi
+          terraform show -json "$plan" | jq -r '
+            [.resource_changes[]?.change.actions[]] | group_by(.)[] |
+              "- \(.[0]): \(length)"' >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$OPERATION" != plan ]] &&
+            ! terraform show -json "$plan" | jq -e '
+              all(.resource_changes[]?; (.change.actions | index("delete")) == null)' >/dev/null; then
+            echo "::error::Plan includes a deletion or replacement. Review and apply it from an authorized terminal."
+            exit 1
+          fi
+      - name: Apply saved plan
+        if: inputs.operation != 'plan'
+        working-directory: terraform/environments/dev
+        run: |
+          if ! terraform apply -no-color -input=false -lock-timeout=5m "$RUNNER_TEMP/dev.tfplan" > "$RUNNER_TEMP/terraform-apply.log" 2>&1; then
+            echo "::error::Terraform apply failed. Inspect remote state and reproduce from an authenticated terminal for diagnostics."
+            exit 1
+          fi

@@ -21,7 +21,7 @@ def test_build_retrieve_generate(tmp_path):
     pipe = RagPipeline(index_dir=str(tmp_path)).build_index(CORPUS)
     assert pipe.chunks and pipe.retriever
 
-    res = pipe.query(RetrievalQuery(text="how do children make the sound of rain?", k=4))
+    res = pipe.query(RetrievalQuery(text="how do children make the sound of rain?", k=1))
     assert res.results  # retrieval returns something
     assert any(r.modality in ("page_image", "picture") for r in res.expanded)  # section image came along
 
