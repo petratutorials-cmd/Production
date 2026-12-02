@@ -54,10 +54,10 @@ resource "google_storage_bucket" "this" {
   }
 
   dynamic "encryption" {
-  for_each = var.enable_cmek ? [1] : []
-  content {
-    default_kms_key_name = var.kms_key
-  }
+    for_each = var.enable_cmek ? [1] : []
+    content {
+      default_kms_key_name = var.kms_key
+    }
   }
 
   lifecycle_rule {

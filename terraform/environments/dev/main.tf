@@ -36,7 +36,7 @@ module "database" {
   region              = var.region
   name                = "${var.name_prefix}-pg"
   tier                = var.db_tier
-  private_network     = var.network         # null in dev -> public IP via Cloud SQL Auth Proxy
+  private_network     = var.network # null in dev -> public IP via Cloud SQL Auth Proxy
   deletion_protection = var.deletion_protection
   password_secret_id  = module.security.db_password_secret_id
   depends_on          = [module.project]
@@ -90,7 +90,12 @@ module "monitoring" {
 
 output "db_connection_name" { value = module.database.connection_name }
 output "monitoring_dashboard" { value = module.monitoring.dashboard_id }
-output "db_user"            { value = module.database.db_user }
-output "bucket_names"       { value = module.storage.bucket_names }
-output "registry_repo"      { value = "${var.region}-docker.pkg.dev/${var.project_id}/chatterbox" }
+output "db_user" { value = module.database.db_user }
+output "bucket_names" { value = module.storage.bucket_names }
+output "registry_repo" { value = "${var.region}-docker.pkg.dev/${var.project_id}/chatterbox" }
 output "api_service_account" { value = google_service_account.api.email }
+
+output "deployed_api_image" {
+  description = "API image currently managed by this Terraform environment"
+  value       = var.deploy_api ? var.api_image : null
+}

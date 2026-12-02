@@ -8,3 +8,5 @@ terraform/
 tests/
 docs/
 *.ipynb
+
+gha-creds-*.json
